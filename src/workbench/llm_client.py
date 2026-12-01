@@ -10,6 +10,7 @@ import re
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, TypeVar
+from urllib.parse import urlsplit
 
 from openai import (
     APIConnectionError,
@@ -25,6 +26,15 @@ T = TypeVar("T")
 
 # HTTP statuses worth retrying: request timeout, conflict/lock, rate limit, and server-side errors.
 RETRYABLE_STATUS = {408, 409, 425, 429}
+
+
+def is_local_llm_url(base_url: str) -> bool:
+    """Return True when base_url points to a local loopback endpoint (e.g. Ollama)."""
+    try:
+        host = (urlsplit((base_url or "").strip()).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in ("127.0.0.1", "localhost", "::1")
 
 
 @dataclass(frozen=True)
@@ -161,12 +171,16 @@ class OpenAICompatClient:
         retry: RetryPolicy | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        if client is None and not api_key.strip():
-            raise ValueError("未配置 LLM_API_KEY，请先在 .env 中填入你的 OpenAI 兼容接口密钥。")
+        cleaned_key = (api_key or "").strip()
+        if client is None and not cleaned_key:
+            if is_local_llm_url(base_url):
+                cleaned_key = "ollama"
+            else:
+                raise ValueError("未配置 LLM_API_KEY，请先在 .env 中填入你的 OpenAI 兼容接口密钥。")
         self.model = model
         self.retry = retry or RetryPolicy()
         self._sleep = sleep
-        self.client = client or OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=0)
+        self.client = client or OpenAI(api_key=cleaned_key, base_url=base_url, timeout=timeout, max_retries=0)
 
     @classmethod
     def from_settings(cls, settings: Any, *, timeout: float | None = None, client: OpenAI | None = None) -> "OpenAICompatClient":

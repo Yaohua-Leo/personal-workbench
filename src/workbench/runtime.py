@@ -7,7 +7,6 @@ import os
 import subprocess
 import threading
 import time
-from urllib.parse import urlsplit
 from collections import deque
 from typing import Any, Callable
 
@@ -23,6 +22,7 @@ from workbench.instance_lock import (
     lock_status,
 )
 from workbench.jobs import JobConflictError, JobContext, JobManager, ManagedJob
+from workbench.llm_client import is_local_llm_url
 from workbench.media_sync import (
     PLATFORM_SPECS,
     mediacrawler_launch_prefix,
@@ -181,8 +181,7 @@ class WorkbenchRuntime:
         if not target_model:
             raise ValueError("模型名称不能为空。")
 
-        host = (urlsplit(target_url).hostname or "").lower()
-        is_local = host in ("127.0.0.1", "localhost", "::1")
+        is_local = is_local_llm_url(target_url)
         if not target_key and not is_local:
             if not same_endpoint:
                 raise ValueError("Base URL 与已保存的不同：出于安全考虑不会使用已保存的 API Key，请在输入框中填写要测试的 API Key。")
