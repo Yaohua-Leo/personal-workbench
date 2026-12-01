@@ -25,12 +25,15 @@ _SYSTEM_NOISE_KEYWORDS = (
     "撤回了一条消息",
     "拍了拍",
     "加入了群聊",
-    "邀请",
     "移出了群聊",
     "修改群名为",
     "开启了朋友验证",
     "以上是打招呼的内容",
     "现在可以开始聊天了",
+)
+_SYSTEM_INVITE_RE = re.compile(r"邀请.{0,40}加入了?群聊")
+_MEANINGFUL_MEDIA_PLACEHOLDERS = frozenset(
+    {"[图片]", "[视频]", "[语音]", "[文件]", "[链接]", "[聊天记录]", "[位置]", "[小程序]", "[名片]"}
 )
 _TRIVIAL_ACKS = frozenset(
     {
@@ -141,13 +144,21 @@ def is_noise_message(msg: dict[str, Any], my_names: list[str] | None = None) -> 
     # Never drop messages mentioning the user, URLs, or rich attachments
     if has_at_me(content, names) or _URL_RE.search(content):
         return False
-    if msg_type in ("file", "link", "note", "voice", "merge"):
+    if msg_type in ("file", "link", "note", "voice", "merge", "image", "video"):
         return False
 
-    if msg_type == "system" or any(kw in content for kw in _SYSTEM_NOISE_KEYWORDS):
+    if (
+        msg_type == "system"
+        or any(kw in content for kw in _SYSTEM_NOISE_KEYWORDS)
+        or bool(_SYSTEM_INVITE_RE.search(content))
+    ):
         return True
 
-    if msg_type == "emotion" or _PURE_STICKER_RE.match(content):
+    if msg_type == "emotion":
+        return True
+    if content in _MEANINGFUL_MEDIA_PLACEHOLDERS:
+        return False
+    if _PURE_STICKER_RE.match(content):
         return True
 
     normalized = re.sub(r"[。！!，,\.\s]+", "", content).lower()
@@ -252,7 +263,7 @@ class OpenAICompatSummarizer:
         base_url: str,
         model: str,
         client: OpenAI | None = None,
-        timeout: float = 60.0,
+        timeout: float = 90.0,
         retry: RetryPolicy | None = None,
     ) -> None:
         self._llm = OpenAICompatClient(
@@ -471,7 +482,7 @@ def run_hourly_digest(
         api_key=settings.llm_api_key,
         base_url=settings.llm_base_url,
         model=settings.llm_model,
-        timeout=min(60.0, float(getattr(settings, "llm_timeout_seconds", 60.0))),
+        timeout=max(1.0, float(getattr(settings, "llm_timeout_seconds", 90.0))),
         retry=RetryPolicy.from_settings(settings),
     )
 

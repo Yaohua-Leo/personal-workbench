@@ -832,18 +832,30 @@ class WorkbenchDB:
         self,
         *,
         chat_name: str | None = None,
+        since_iso: str | None = None,
+        until_iso: str | None = None,
+        include_summarized: bool = True,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         """List recent WeChat messages ordered newest first."""
+        clauses: list[str] = []
         params: list[Any] = []
-        where = ""
+        if not include_summarized:
+            clauses.append("summarized = 0")
         if chat_name:
-            where = "WHERE chat_name = ?"
+            clauses.append("chat_name = ?")
             params.append(chat_name)
+        if since_iso:
+            clauses.append("received_at >= ?")
+            params.append(since_iso)
+        if until_iso:
+            clauses.append("received_at < ?")
+            params.append(until_iso)
+        where = f"WHERE {' AND '.join(clauses)} " if clauses else ""
         params.append(limit)
         with self.connect() as conn:
             rows = conn.execute(
-                f"SELECT * FROM wechat_messages {where} ORDER BY received_at DESC, id DESC LIMIT ?",
+                f"SELECT * FROM wechat_messages {where}ORDER BY received_at DESC, id DESC LIMIT ?",
                 params,
             ).fetchall()
             return [dict(row) for row in rows]

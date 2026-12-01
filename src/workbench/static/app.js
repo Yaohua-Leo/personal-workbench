@@ -21,6 +21,7 @@ const state = {
   myName: "",
   // jobId -> { banner, label, onDone(job), lastText } for jobs started from this page
   watchedJobs: {},
+  pollFailures: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -39,9 +40,10 @@ function escapeHtml(text) {
 /** Only allow http(s) links in hrefs (feed/crawler data is untrusted). */
 function safeUrl(url) {
   const raw = String(url || "").trim();
+  if (!raw) return "";
   try {
-    const u = new URL(raw, window.location.origin);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.href : "";
+    const u = new URL(raw);
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname ? u.href : "";
   } catch {
     return "";
   }
@@ -729,6 +731,7 @@ function activeJobFor(kind, paramKey, value) {
 
 async function loadRuntimeJobs() {
   const data = await apiJson("/api/jobs");
+  state.pollFailures = 0;
   const jobs = data.jobs || [];
   const watcher = data.wechat_watcher || {};
   const scheduler = data.scheduler || {};
@@ -790,14 +793,20 @@ function syncPostJobButtons() {
 
 function scheduleJobPolling() {
   if (state.pollTimer) return;
+  const delay = state.pollFailures ? Math.min(2500 * Math.pow(2, state.pollFailures), 30000) : 2500;
   state.pollTimer = setTimeout(async () => {
     state.pollTimer = null;
     try {
       await loadRuntimeJobs();
     } catch {
-      // ignore transient poll errors (unstable network / server restart)
+      state.pollFailures += 1;
+      const stillNeeded =
+        state.wechatRunning ||
+        (state.lastJobs || []).some(isActiveJob) ||
+        Object.keys(state.watchedJobs).length > 0;
+      if (stillNeeded) scheduleJobPolling();
     }
-  }, 2500);
+  }, delay);
 }
 
 async function doCancelJob(jobId, btn) {
@@ -1031,7 +1040,7 @@ function postCard(p, i) {
       }
       <div class="post-actions">
         ${href ? `<a class="btn btn-ghost btn-sm" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i><span>原文</span></a>` : ""}
-        ${isVideo ? `<button class="btn btn-ghost btn-sm" type="button" data-action="transcribe" data-id="${Number(p.id)}"><i data-lucide="captions"></i><span>${p.transcript ? "重新转写" : "字幕 / 转写"}</span></button>` : ""}
+        ${isVideo ? `<button class="btn btn-ghost btn-sm" type="button" data-action="transcribe" data-id="${Number(p.id)}" data-force="${Boolean(p.transcript)}"><i data-lucide="captions"></i><span>${p.transcript ? "重新转写" : "字幕 / 转写"}</span></button>` : ""}
         <button class="btn btn-primary btn-sm" type="button" data-action="analyze" data-id="${Number(p.id)}" data-force="${hasAnalysis}"><i data-lucide="scan-text"></i><span>${hasAnalysis ? "重新拆解" : "单篇拆解"}</span></button>
         ${p.analysis_markdown ? `<button class="btn btn-ghost btn-sm" type="button" data-action="post-md" data-id="${Number(p.id)}"><i data-lucide="book-open"></i><span>完整报告</span></button>` : ""}
       </div>
@@ -1100,10 +1109,10 @@ window.openPostMarkdown = function (postId) {
   if (p) openMarkdownModal(`单篇拆解 — ${p.title || p.post_uid}`, p.analysis_markdown);
 };
 
-async function doTranscribe(postId, btn) {
+async function doTranscribe(postId, force = false, btn = null) {
   await withLoading(btn, async () => {
     try {
-      await startBackgroundJob(`/api/posts/${postId}/transcribe`, {}, {
+      await startBackgroundJob(`/api/posts/${postId}/transcribe`, { force: Boolean(force) }, {
         banner: "creator-feedback",
         label: `作品 #${postId} 视频转写`,
         onDone: async (job) => {
@@ -1139,7 +1148,7 @@ async function doAnalyzePost(postId, force, btn) {
   });
   syncPostJobButtons();
 }
-window.handleTranscribe = (id) => doTranscribe(id);
+window.handleTranscribe = (id, force = false) => doTranscribe(id, force);
 window.handleAnalyzePost = (id, force) => doAnalyzePost(id, force);
 
 /* delegated actions for dynamically rendered buttons */
@@ -1149,7 +1158,7 @@ document.addEventListener("click", (ev) => {
   const id = btn.dataset.id;
   switch (btn.dataset.action) {
     case "transcribe":
-      doTranscribe(Number(id), btn);
+      doTranscribe(Number(id), btn.dataset.force === "true", btn);
       break;
     case "analyze":
       doAnalyzePost(Number(id), btn.dataset.force === "true", btn);

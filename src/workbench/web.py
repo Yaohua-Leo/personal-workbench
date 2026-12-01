@@ -323,16 +323,13 @@ def create_app(
         include_summarized: bool = Query(default=True),
         limit: int = Query(default=100, ge=1, le=500),
     ) -> dict[str, Any]:
-        chats = [chat_name.strip()] if chat_name.strip() else None
-        rows = db.get_pending_wechat_messages(
+        rows = db.list_recent_wechat_messages(
+            chat_name=chat_name.strip() or None,
             since_iso=since or None,
             until_iso=until or None,
-            chat_names=chats,
             include_summarized=include_summarized,
             limit=limit,
         )
-        # Return newest first for browsing
-        rows.reverse()
         return {
             "messages": rows,
             "chat_names": db.list_wechat_chat_names(),
