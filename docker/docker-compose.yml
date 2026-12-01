@@ -1,0 +1,28 @@
+services:
+  rsshub:
+    image: diygod/rsshub:latest
+    container_name: workbench-rsshub
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1200:1200"
+    environment:
+      NODE_ENV: production
+      CACHE_TYPE: memory
+      CACHE_EXPIRE: 300
+
+  wewe-rss:
+    image: cooderl/wewe-rss:latest
+    container_name: workbench-wewe-rss
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4000:4000"
+    environment:
+      DATABASE_TYPE: sqlite
+      # 访问授权码从 .env 读取（不再硬编码弱口令）；未设置时 docker compose 会直接报错退出。
+      # 启动方式：cd D:\工作台\docker && docker compose --env-file ..\.env up -d
+      AUTH_CODE: ${WEWE_AUTH_CODE:?请在项目根目录 .env 中设置 WEWE_AUTH_CODE（建议 16 位以上随机字符串）}
+      # 控制抓取频率，降低微信读书账号风控风险
+      MAX_REQUEST_PER_MINUTE: 30
+      CRON_EXPRESSION: "35 5,17 * * *"
+    volumes:
+      - ./wewe-rss-data:/app/data

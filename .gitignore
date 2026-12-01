@@ -1,0 +1,33 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info/
+*.egg-info
+
+# Virtual environments
+.venv/
+
+# Local runtime data and secrets
+.env
+data/
+output/
+external/
+*.db
+*.db-wal
+*.db-shm
+
+# Locks and logs (also covered by data/ and output/)
+locks/
+data/locks/
+logs/
+output/logs/
+
+# Local backups from deploy
+_backup_*/
+
+# Test caches
+.pytest_cache/
+.ruff_cache/

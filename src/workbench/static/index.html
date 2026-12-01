@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <!-- Per-launch write token, injected server-side into this same-origin page only -->
+  <meta name="wb-token" content="__WORKBENCH_TOKEN__" />
+  <title>本地 AI 工作台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23b9a8ff'/%3E%3Cstop offset='1' stop-color='%2364d8e8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230c0c10'/%3E%3Cpath d='M18 40l10-18 8 12 5-7 5 13' fill='none' stroke='url(%23g)' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    /* Apply saved theme before first paint to avoid a flash */
+    try {
+      const t = localStorage.getItem("wb-theme");
+      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="is-booting">
+  <!-- Ambient animated backdrop -->
+  <div class="backdrop" aria-hidden="true">
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="aurora aurora-c"></div>
+    <div class="backdrop-grid"></div>
+    <div class="backdrop-grain"></div>
+  </div>
+  <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div>
+
+  <div class="shell">
+    <!-- ============ Sidebar ============ -->
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs><path d="M14 42l12-22 9 14 6-8 9 16" fill="none" stroke="url(#bm)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">工作台</span>
+          <span class="brand-sub">Personal AI Studio</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <span class="nav-indicator" id="nav-indicator" aria-hidden="true"></span>
+        <button class="nav-item active" data-view="overview" type="button">
+          <i data-lucide="layout-dashboard"></i><span class="nav-label">总览</span>
+        </button>
+        <button class="nav-item" data-view="wechat" type="button">
+          <i data-lucide="message-square-text"></i><span class="nav-label">微信情报</span>
+          <span class="nav-badge hidden" id="nav-badge-wechat">0</span>
+        </button>
+        <button class="nav-item" data-view="creators" type="button">
+          <i data-lucide="compass"></i><span class="nav-label">博主策略</span>
+        </button>
+        <button class="nav-item" data-view="jobs" type="button">
+          <i data-lucide="activity"></i><span class="nav-label">任务中心</span>
+          <span class="nav-badge live hidden" id="nav-badge-jobs">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button id="btn-open-llm-modal" class="model-pill" type="button" title="配置模型 API 与连通性测试">
+          <span class="status-dot" id="llm-status-dot"></span>
+          <span class="model-pill-text">
+            <span class="model-pill-cap">模型</span>
+            <span id="llm-pill-label">加载中…</span>
+          </span>
+          <i data-lucide="settings-2" class="model-pill-gear"></i>
+        </button>
+        <button id="btn-theme-toggle" class="icon-btn" type="button" title="切换浅色 / 深色">
+          <i data-lucide="sun-moon"></i>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ============ Main ============ -->
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="view-title">总览</h1>
+          <p id="config-subtitle" class="subtle">正在加载运行态配置…</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-open-search" class="search-trigger" type="button">
+            <i data-lucide="search"></i>
+            <span>全文检索消息、作品与转写稿</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button id="btn-refresh-all" class="icon-btn" type="button" title="刷新全部">
+            <i data-lucide="rotate-cw"></i>
+          </button>
+        </div>
+      </header>
+
+      <main class="views" id="views">
+        <!-- ===================== Overview ===================== -->
+        <section class="view active" id="view-overview" data-title="总览">
+          <div class="hero reveal" style="--i:0">
+            <div>
+              <p class="eyebrow" id="hero-date">—</p>
+              <h2 class="hero-title"><span id="hero-greeting">你好</span>，<span class="gradient-text" id="hero-name">Leo</span></h2>
+              <p class="hero-sub" id="hero-sub">正在汇总今天的情报…</p>
+            </div>
+            <div class="hero-clock" aria-hidden="true">
+              <span id="hero-clock">--:--</span>
+              <span class="hero-clock-sub" id="hero-clock-sec">:--</span>
+            </div>
+          </div>
+
+          <section class="kpi-grid" id="stats-bar" aria-label="数据概览"></section>
+
+          <div class="grid-3">
+            <article class="card control-card reveal" style="--i:3" id="card-watcher">
+              <div class="control-head">
+                <div class="icon-chip tint-emerald"><i data-lucide="radio"></i></div>
+                <span class="beacon" id="watcher-beacon"></span>
+              </div>
+              <h3>微信实时监听</h3>
+              <p class="subtle" id="watcher-state">未启动</p>
+              <div class="control-foot">
+                <button id="btn-wechat-check" class="btn btn-ghost btn-sm" type="button"><i data-lucide="scan-line"></i><span>连接自检</span></button>
+                <button id="btn-watch-toggle" class="switch" type="button" role="switch" aria-checked="false" aria-label="微信监听开关"><span class="switch-thumb"></span></button>
+              </div>
+            </article>
+
+            <article class="card control-card reveal" style="--i:4" id="card-scheduler">
+              <div class="control-head">
+                <div class="icon-chip tint-iris"><i data-lucide="clock-3"></i></div>
+                <span class="beacon" id="sched-beacon"></span>
+              </div>
+              <h3>定时调度</h3>
+              <p class="subtle" id="sched-state">整点简报 · 每 15 分钟同步媒体源</p>
+              <div class="control-foot">
+                <span class="chip-muted" id="sched-jobs-count">未启动</span>
+                <button id="btn-sched-toggle" class="switch" type="button" role="switch" aria-checked="false" aria-label="定时调度开关"><span class="switch-thumb"></span></button>
+              </div>
+            </article>
+
+            <article class="card control-card reveal" style="--i:5">
+              <div class="control-head">
+                <div class="icon-chip tint-cyan"><i data-lucide="zap"></i></div>
+              </div>
+              <h3>快捷操作</h3>
+              <p class="subtle">一键同步与生成</p>
+              <div class="quick-actions">
+                <button id="btn-quick-digest" class="btn btn-primary btn-sm" type="button"><i data-lucide="wand-2"></i><span>生成简报</span></button>
+                <button id="btn-sync-media" class="btn btn-ghost btn-sm" type="button"><i data-lucide="refresh-cw"></i><span>MediaCrawler</span></button>
+                <button id="btn-sync-rss" class="btn btn-ghost btn-sm" type="button"><i data-lucide="rss"></i><span>RSS</span></button>
+              </div>
+            </article>
+          </div>
+
+          <div class="grid-2">
+            <article class="card reveal" style="--i:6">
+              <div class="card-head">
+                <h3><i data-lucide="bell-ring" class="ic-warn"></i>强提醒</h3>
+                <button class="link-btn" type="button" data-goto="wechat">全部 <i data-lucide="arrow-right"></i></button>
+              </div>
+              <div id="overview-alerts" class="stack"></div>
+            </article>
+            <article class="card reveal" style="--i:7">
+              <div class="card-head">
+                <h3><i data-lucide="activity" class="ic-accent"></i>后台任务</h3>
+                <button class="link-btn" type="button" data-goto="jobs">任务中心 <i data-lucide="arrow-right"></i></button>
+              </div>
+              <div id="overview-jobs" class="stack"></div>
+            </article>
+          </div>
+
+          <article class="card reveal" style="--i:8">
+            <div class="card-head">
+              <h3><i data-lucide="sparkles" class="ic-accent"></i>最新简报</h3>
+              <span class="subtle" id="overview-digest-meta"></span>
+            </div>
+            <div id="overview-digest"></div>
+          </article>
+        </section>
+
+        <!-- ===================== WeChat ===================== -->
+        <section class="view" id="view-wechat" data-title="微信情报">
+          <div class="view-head reveal" style="--i:0">
+            <div>
+              <p class="eyebrow">WeChat Intelligence</p>
+              <h2>微信情报与每小时简报</h2>
+              <p class="subtle">强提醒置顶 · 规则去噪 · 历史消息回溯解包</p>
+            </div>
+            <div class="tabs" data-tab-group="wechat" role="tablist">
+              <span class="tabs-indicator" aria-hidden="true"></span>
+              <button type="button" class="tab active" data-tab="left-digest">简报</button>
+              <button type="button" class="tab" data-tab="left-history">历史解包</button>
+              <button type="button" class="tab" data-tab="left-config">监控配置</button>
+            </div>
+          </div>
+
+          <div id="wechat-feedback" class="banner hidden" role="status"></div>
+
+          <div class="tab-panes" data-tab-host="wechat">
+            <!-- Tab: digest -->
+            <div class="tab-pane active" id="tab-left-digest">
+              <div class="card toolbar-card reveal" style="--i:1">
+                <div class="toolbar-row">
+                  <div class="btn-row">
+                    <button id="btn-digest-dry" class="btn btn-ghost" type="button"><i data-lucide="filter"></i><span>去噪预览</span></button>
+                    <button id="btn-digest-run" class="btn btn-primary" type="button"><i data-lucide="wand-2"></i><span>立即生成 AI 简报</span></button>
+                  </div>
+                  <button id="btn-toggle-digest-opts" class="btn btn-ghost btn-sm" type="button" aria-expanded="false"><i data-lucide="sliders-horizontal"></i><span>自定义时段 / 重解包</span></button>
+                </div>
+                <div id="digest-advanced-opts" class="collapse">
+                  <div class="collapse-inner">
+                    <div class="form-grid-2">
+                      <label class="field"><span>开始时间（留空=全部未总结）</span><input id="digest-since" type="datetime-local" /></label>
+                      <label class="field"><span>结束时间（留空=当前）</span><input id="digest-until" type="datetime-local" /></label>
+                      <label class="field"><span>限定会话（逗号分隔，留空=全部）</span><input id="digest-chats" type="text" placeholder="例如：R!co." /></label>
+                      <label class="field"><span>历史复盘模式</span>
+                        <label class="check"><input id="digest-include-summarized" type="checkbox" /><span class="check-box"></span>包含已总结消息（重打包）</label>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="digest-preview" class="card preview-card hidden">
+                <div class="card-head">
+                  <h3><i data-lucide="scan-search" class="ic-accent"></i>去噪预览</h3>
+                  <button class="icon-btn sm" type="button" id="btn-close-preview" title="关闭"><i data-lucide="x"></i></button>
+                </div>
+                <div class="preview-stats" id="digest-preview-stats"></div>
+                <pre class="mono-block" id="digest-preview-text"></pre>
+              </div>
+
+              <div class="grid-2-wide">
+                <article class="card reveal" style="--i:2">
+                  <div class="card-head"><h3><i data-lucide="bell-ring" class="ic-warn"></i>高优先级强提醒</h3><span class="chip-muted" id="alerts-count">0</span></div>
+                  <div id="alerts-list" class="stack"></div>
+                </article>
+                <article class="card reveal" style="--i:3">
+                  <div class="card-head"><h3><i data-lucide="calendar-clock" class="ic-accent"></i>每小时简报时间轴</h3></div>
+                  <div id="digests-list" class="timeline"></div>
+                </article>
+              </div>
+            </div>
+
+            <!-- Tab: history -->
+            <div class="tab-pane" id="tab-left-history">
+              <div class="card reveal" style="--i:1">
+                <div class="card-head"><h3><i data-lucide="history" class="ic-accent"></i>从 PC 微信拉取最新 / 向上翻页解包历史</h3></div>
+                <div class="form-grid-3">
+                  <label class="field"><span>指定会话（留空用监控列表）</span><input id="pull-chats" type="text" placeholder="例如：R!co." /></label>
+                  <label class="field"><span>向上翻页次数（0=仅当前最新）</span><input id="pull-load-times" type="number" min="0" max="30" value="3" /></label>
+                  <label class="field"><span>匹配模式</span><label class="check"><input id="pull-exact" type="checkbox" /><span class="check-box"></span>精确匹配会话名</label></label>
+                </div>
+                <div class="btn-row mt">
+                  <button id="btn-pull-history" class="btn btn-primary" type="button"><i data-lucide="download"></i><span>立即拉取最新 / 解包历史消息</span></button>
+                </div>
+              </div>
+
+              <article class="card reveal" style="--i:2">
+                <div class="card-head wrap">
+                  <h3><i data-lucide="database" class="ic-accent"></i>本地微信消息库 <span class="chip-muted"><span id="pending-count">0</span> 条待总结</span></h3>
+                  <div class="btn-row">
+                    <div class="select-wrap sm"><select id="msg-filter-chat"><option value="">全部会话</option></select></div>
+                    <label class="check sm"><input id="msg-include-summarized" type="checkbox" checked /><span class="check-box"></span>含历史</label>
+                    <button id="btn-load-messages" class="btn btn-ghost btn-sm" type="button"><i data-lucide="rotate-cw"></i><span>刷新</span></button>
+                  </div>
+                </div>
+                <div id="pending-list" class="msg-list"></div>
+              </article>
+            </div>
+
+            <!-- Tab: config -->
+            <div class="tab-pane" id="tab-left-config">
+              <div class="card reveal" style="--i:1">
+                <div class="card-head wrap">
+                  <h3><i data-lucide="users" class="ic-accent"></i>监控群聊与 @我 识别设置</h3>
+                  <button id="btn-load-sessions" class="btn btn-ghost btn-sm" type="button"><i data-lucide="list-checks"></i><span>读取微信会话列表</span></button>
+                </div>
+                <div class="form-grid-2">
+                  <label class="field"><span>监控群聊 / 联系人（逗号分隔）</span><input id="input-listen-chats" type="text" placeholder="例如：R!co., 产品研发群" /></label>
+                  <label class="field"><span>我的昵称（用于识别 @我 强提醒）</span><input id="input-my-names" type="text" placeholder="例如：Leo" /></label>
+                </div>
+                <div id="sessions-picker" class="chip-cloud hidden"></div>
+                <div class="btn-row mt">
+                  <button id="btn-save-wechat-cfg" class="btn btn-primary" type="button"><i data-lucide="save"></i><span>保存到 .env</span></button>
+                  <button id="btn-wechat-check-left" class="btn btn-ghost" type="button"><i data-lucide="scan-line"></i><span>连接自检</span></button>
+                  <button id="btn-watch-toggle-left" class="btn btn-ghost" type="button"><i data-lucide="radio"></i><span>启动实时监听</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== Creators ===================== -->
+        <section class="view" id="view-creators" data-title="博主策略">
+          <div class="view-head reveal" style="--i:0">
+            <div>
+              <p class="eyebrow">Creator Intelligence</p>
+              <h2>自媒体博主采集与策略拆解</h2>
+              <p class="subtle">全平台采集 · CUDA 视频转写 · Map / Reduce 深度画像</p>
+            </div>
+            <div class="tabs" data-tab-group="creators" role="tablist">
+              <span class="tabs-indicator" aria-hidden="true"></span>
+              <button type="button" class="tab active" data-tab="right-analysis">分析与作品</button>
+              <button type="button" class="tab" data-tab="right-crawl">采集博主</button>
+              <button type="button" class="tab" data-tab="right-rss">RSS 订阅</button>
+            </div>
+          </div>
+
+          <div id="creator-feedback" class="banner hidden" role="status"></div>
+
+          <div class="tab-panes" data-tab-host="creators">
+            <div class="tab-pane active" id="tab-right-analysis">
+              <div class="card toolbar-card reveal" style="--i:1">
+                <div class="form-grid-creator">
+                  <label class="field"><span>选择要分析的自媒体博主</span><div class="select-wrap"><select id="creator-select"></select></div></label>
+                  <label class="field"><span>画像样本数</span><input id="profile-window-size" type="number" min="1" max="100" value="30" /></label>
+                  <div class="btn-row end">
+                    <button id="btn-batch-transcribe" class="btn btn-ghost" type="button"><i data-lucide="captions"></i><span>批量转写视频</span></button>
+                    <button id="btn-build-profile" class="btn btn-primary" type="button"><i data-lucide="brain-circuit"></i><span>生成深度画像</span></button>
+                  </div>
+                </div>
+              </div>
+
+              <article class="card reveal" style="--i:2">
+                <div class="card-head"><h3><i data-lucide="pie-chart" class="ic-accent"></i>博主纵向画像与选题分布</h3></div>
+                <div id="profile-view"></div>
+              </article>
+
+              <article class="card reveal" style="--i:3">
+                <div class="card-head"><h3><i data-lucide="layers" class="ic-accent"></i>作品列表与单篇拆解（Map）</h3><span class="chip-muted" id="posts-count">0</span></div>
+                <div id="posts-list" class="post-grid"></div>
+              </article>
+            </div>
+
+            <div class="tab-pane" id="tab-right-crawl">
+              <div class="card reveal" style="--i:1">
+                <div class="card-head"><h3><i data-lucide="radar" class="ic-accent"></i>输入任意博主主页 / 作品 / 关键词启动采集</h3></div>
+                <form id="crawl-form" autocomplete="off">
+                  <div class="platform-pills" id="platform-pills" role="radiogroup" aria-label="平台">
+                    <button type="button" class="platform-chip active" data-platform="dy"><b>抖音</b><small>dy</small></button>
+                    <button type="button" class="platform-chip" data-platform="xhs"><b>小红书</b><small>xhs</small></button>
+                    <button type="button" class="platform-chip" data-platform="bili"><b>B站</b><small>bili</small></button>
+                    <button type="button" class="platform-chip" data-platform="wb"><b>微博</b><small>wb</small></button>
+                    <button type="button" class="platform-chip" data-platform="ks"><b>快手</b><small>ks</small></button>
+                    <button type="button" class="platform-chip" data-platform="tieba"><b>贴吧</b><small>tieba</small></button>
+                    <button type="button" class="platform-chip" data-platform="zhihu"><b>知乎</b><small>zhihu</small></button>
+                  </div>
+                  <input id="crawl-platform" type="hidden" value="dy" />
+                  <div class="form-grid-3 mt">
+                    <label class="field"><span>采集模式</span><div class="select-wrap"><select id="crawl-type">
+                      <option value="creator">指定博主主页 (creator)</option>
+                      <option value="detail">单条作品详情 (detail)</option>
+                      <option value="search">关键词搜索 (search)</option>
+                    </select></div></label>
+                    <label class="field"><span>登录方式</span><div class="select-wrap"><select id="crawl-login">
+                      <option value="qrcode">桌面扫码登录 (qrcode)</option>
+                      <option value="cookie">使用 Cookie 字符串</option>
+                    </select></div></label>
+                    <label class="field"><span>上限条数</span><input id="crawl-max-notes" type="number" min="1" max="200" value="15" /></label>
+                  </div>
+                  <label class="field mt"><span>目标地址或关键词（直接粘贴抖音 / 小红书 / B站博主主页 URL 或 ID）</span>
+                    <input id="crawl-target" type="text" placeholder="例如：https://www.douyin.com/user/MS4wLjABAAAA…" required />
+                  </label>
+                  <div id="crawl-cookie-wrap" class="collapse">
+                    <div class="collapse-inner">
+                      <label class="field mt"><span>Cookie 字符串</span><input id="crawl-cookies" type="password" placeholder="仅当选择 Cookie 登录时填写" autocomplete="off" /></label>
+                    </div>
+                  </div>
+                  <div class="btn-row mt">
+                    <button type="submit" class="btn btn-primary"><i data-lucide="play"></i><span>开始采集并自动入库</span></button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div class="tab-pane" id="tab-right-rss">
+              <div class="card reveal" style="--i:1">
+                <div class="card-head"><h3><i data-lucide="rss" class="ic-accent"></i>添加轻量 RSSHub / 微信公众号（WeWe-RSS）源</h3></div>
+                <form id="rss-form" autocomplete="off">
+                  <div class="form-grid-2">
+                    <label class="field"><span>博主 / 公众号名称</span><input id="rss-name" type="text" placeholder="例如：AI科技观察" required /></label>
+                    <label class="field"><span>订阅类型</span><div class="select-wrap"><select id="rss-mode">
+                      <option value="rsshub">RSSHub（B站 / 知乎 / 微博等）</option>
+                      <option value="wewe_rss">WeWe-RSS（微信公众号）</option>
+                    </select></div></label>
+                  </div>
+                  <label class="field mt"><span>订阅 Feed URL</span><input id="rss-url" type="url" placeholder="例如：http://127.0.0.1:1200/bilibili/user/video/12345" required /></label>
+                  <div class="btn-row mt"><button type="submit" class="btn btn-primary"><i data-lucide="plus"></i><span>保存订阅并刷新</span></button></div>
+                </form>
+              </div>
+              <article class="card reveal" style="--i:2">
+                <div class="card-head"><h3><i data-lucide="library" class="ic-accent"></i>已订阅轻量信源</h3></div>
+                <div id="rss-creators-list" class="stack"></div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== Jobs ===================== -->
+        <section class="view" id="view-jobs" data-title="任务中心">
+          <div class="view-head reveal" style="--i:0">
+            <div>
+              <p class="eyebrow">Runtime</p>
+              <h2><span class="beacon inline" id="runtime-beacon"></span>运行态与后台任务</h2>
+              <p class="subtle" id="runtime-summary">检查微信监听、定时调度与采集任务状态…</p>
+            </div>
+          </div>
+          <div class="grid-2-wide">
+            <article class="card reveal" style="--i:1">
+              <div class="card-head"><h3><i data-lucide="list-video" class="ic-accent"></i>后台任务 · 采集 / 转写 / AI</h3></div>
+              <div id="jobs-list" class="stack"></div>
+            </article>
+            <article class="card reveal" style="--i:2" id="watcher-logs-box">
+              <div class="card-head"><h3><i data-lucide="terminal" class="ic-accent"></i>实时微信监听流</h3></div>
+              <pre id="watcher-logs-text" class="terminal"></pre>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ============ Command palette search ============ -->
+  <div id="search-overlay" class="overlay hidden" aria-hidden="true">
+    <div class="palette" role="dialog" aria-modal="true" aria-label="全文检索">
+      <div class="palette-input">
+        <i data-lucide="search"></i>
+        <input id="search-input" type="search" placeholder="搜索微信消息、博主作品与转写稿（FTS5）" autocomplete="off" />
+        <button id="btn-clear-search" class="icon-btn sm hidden" type="button" title="清空"><i data-lucide="x"></i></button>
+        <kbd>Esc</kbd>
+      </div>
+      <div class="palette-meta"><span id="search-meta">输入关键词后按 Enter（≥3 字走 trigram 索引）</span></div>
+      <div id="search-results-body" class="palette-body"></div>
+    </div>
+  </div>
+
+  <!-- ============ LLM settings modal ============ -->
+  <div id="llm-modal" class="overlay hidden" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="llm-modal-title">
+      <div class="modal-head">
+        <div class="modal-title">
+          <div class="icon-chip tint-iris"><i data-lucide="key-round"></i></div>
+          <div>
+            <h2 id="llm-modal-title">模型 API 配置</h2>
+            <p class="subtle">OpenAI 兼容接口 · 实时生效并写入本地 .env（密钥脱敏展示）</p>
+          </div>
+        </div>
+        <button type="button" id="btn-close-llm-modal" class="icon-btn" title="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="preset-row">
+        <span class="subtle">快速预设</span>
+        <button type="button" class="preset-chip" data-url="https://api.deepseek.com" data-model="deepseek-chat">DeepSeek</button>
+        <button type="button" class="preset-chip" data-url="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
+        <button type="button" class="preset-chip" data-url="https://generativelanguage.googleapis.com/v1beta/openai/" data-model="gemini-2.5-flash">Gemini 兼容</button>
+        <button type="button" class="preset-chip" data-url="http://127.0.0.1:11434/v1" data-model="qwen2.5:14b">本地 Ollama</button>
+      </div>
+      <div id="llm-modal-feedback" class="banner hidden" role="status"></div>
+      <form id="llm-settings-form" class="modal-form" autocomplete="off">
+        <label class="field"><span>Base URL（OpenAI 兼容接口地址）</span><input id="llm-base-url" type="url" placeholder="https://api.deepseek.com" required /></label>
+        <label class="field"><span>模型名称（LLM_MODEL）</span><input id="llm-model" type="text" placeholder="deepseek-chat" required /></label>
+        <label class="field"><span>API Key（<span id="llm-key-status">未配置</span>；留空保存则保持现有密钥不变）</span>
+          <div class="input-affix">
+            <input id="llm-api-key" type="password" placeholder="输入新的 sk-… 密钥（留空不改）" autocomplete="new-password" />
+            <button type="button" id="btn-toggle-key-vis" class="icon-btn sm" title="显示 / 隐藏"><i data-lucide="eye"></i></button>
+          </div>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btn-test-llm" class="btn btn-ghost"><i data-lucide="plug-zap"></i><span>测试连通性</span></button>
+          <button type="submit" class="btn btn-primary"><i data-lucide="save"></i><span>保存到 .env</span></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ Markdown reader ============ -->
+  <div id="md-modal" class="overlay hidden" aria-hidden="true">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="md-modal-title">
+      <div class="modal-head">
+        <div class="modal-title">
+          <div class="icon-chip tint-cyan"><i data-lucide="book-open-text"></i></div>
+          <h2 id="md-modal-title">深度分析报告</h2>
+        </div>
+        <button type="button" id="btn-close-md-modal" class="icon-btn" title="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div id="md-modal-body" class="markdown-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <!-- Vendored libraries (offline-ready). The app degrades gracefully if any fail to load. -->
+  <script src="/static/vendor/lucide.min.js" defer></script>
+  <script src="/static/vendor/marked.min.js" defer></script>
+  <script src="/static/vendor/purify.min.js" defer></script>
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
